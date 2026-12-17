@@ -4,7 +4,7 @@
 if(location.protocol==='file:')return;
 const el=id=>document.getElementById(id), dlg=el('ncDialog'), root=document.documentElement;
 const version=root.dataset.release;
-const labels={content:'새로운 기능',balance:'밸런스',visual:'화면과 이펙트',fixes:'안정성 및 오류 수정',performance:'최적화'};
+const labels={content:'새로운 기능',changes:'변경 사항',balance:'밸런스',visual:'화면과 이펙트',fixes:'안정성 및 오류 수정',performance:'최적화'};
 const escape=v=>String(v??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
 const cmp=(a,b)=>{const x=a.split('.').map(Number),y=b.split('.').map(Number);return x[0]-y[0]||x[1]-y[1]||x[2]-y[2]};
 const valid=v=>typeof v==='string'&&/^\d{1,6}\.\d{1,6}\.\d{1,6}$/.test(v);
@@ -13,7 +13,19 @@ const inLobby=()=>!game&&mode==='menu'&&!!el('launch181');
 const icon=p=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+p+'"/></svg>';
 const syncIcon=icon('M20 10a8 8 0 0 0-14-4L4 9m0-6v6h6M4 14a8 8 0 0 0 14 4l2-3m0 6v-6h-6');
 const installIcon=icon('M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4');
-let route={},worker,registered,offReady=false,locked=false,checking=false,notice=null,deferred=false,first=true;
+let route={},worker,registered,offReady=false,locked=false,checking=false,notice=null,deferred='',first=true;
+const deferKey='nc-pwa/defer/'+new URL('./',location.href).pathname;
+try{deferred=localStorage.getItem(deferKey)||''}catch{}
+let pendingCheck=false, lastCheck=0;
+function queueCheck(){
+ if(root.dataset.started!=='yes')return;
+ if(!inLobby()||document.hidden||dlg.open||locked||checking){pendingCheck=true;return}
+ check();
+}
+function flushCheck(){
+ if(pendingCheck && inLobby() && !checking && !locked && !document.hidden && !dlg.open)check();
+}
+dlg.addEventListener('close',flushCheck);
 let statusText='업데이트 확인 중',tone='',logs;
 // Restrict recovery to game keys, including the original import backup.
 const storageKeys=/^(?:nc_(?:bestCycle21|profile|profile_backup|profile_archive201|graphics201|continue_backup201|continue|continue19|settings18|fx|bgm|core181|history181|live181|map19|mode19|import_backup|record19_(?:normal|rush|fast|endless)_[0-4]_[0-2])|null_(?:best|easy|hard))$/;
@@ -39,9 +51,14 @@ function restore(saved){
  try{apply(saved)}catch(e){apply(before);throw e}
 }
 function safeRun(){
- const raw=localStorage.getItem('nc_continue')||localStorage.getItem('nc_continue19')||localStorage.getItem('nc_continue_backup201');
- if(!raw)return false;
- try{decode203(raw);return true}catch{throw Error('이어하기 데이터가 손상됐어요. 데이터 관리에서 백업을 확인하세요.')}
+ let broken=false;
+ for (const key of ['nc_continue','nc_continue_backup201','nc_continue19']){
+   const raw=localStorage.getItem(key);
+   if(!raw)continue;
+   try{decode203(raw);return true}catch{broken=true}
+ }
+ if(broken)throw Error('이어하기 데이터가 손상됐어요. 데이터 관리에서 백업을 확인하세요.');
+ return false;
 }
 function status(text,color=''){
  statusText=text;tone=color;
@@ -106,21 +123,26 @@ async function history(){
  try{
   logs=logs||await jsonFile('./changelog.json');
   if(!inLobby()||dlg.open)return;
-  const list=notice?[notice.notes,...logs]:logs;
-  panel('업데이트 내역',list.map((e,i)=>'<details '+(!i?'open':'')+'><summary><b>v'+escape(e.version)+'</b>'+escape(e.name)+'<time>'+escape(e.date)+(e.version===version?' · 현재 버전':'')+'</time></summary>'+notes(e)+'</details>').join(''),action('ncClose','닫기',true));
+  const list=notice && !logs.some(e=>e.version===notice.version)?[notice.notes,...logs]:logs;
+  const number=e=>e.initial?'초기 개발판':escape(e.version);
+  panel('업데이트 내역',list.map((e,i)=>'<details '+(!i?'open':'')+'><summary><b>'+number(e)+'</b>'+(e.date?'<time>'+escape(e.date)+(e.version===version?' · 현재 버전':'')+'</time>':'')+'</summary>'+notes(e)+'</details>').join(''),action('ncClose','닫기',true));
  }catch(e){if(inLobby()&&!dlg.open)info('내역을 열 수 없어요',message(e),true)}
 }
 function offer(){
- if(!notice||locked||!inLobby()||dlg.open)return;
+ if(!notice||document.hidden||locked||!inLobby()||dlg.open)return;
  const next=notice;
  let note='';
  try{if(safeRun())note='<p class="ncNote">이어하기 기록이 있어요. 현재 전투와 설정을 백업한 뒤 적용해요.</p>'}
  catch(e){return info('저장 확인 필요',message(e),true)}
  const ok=next.saveSchema===1&&next.runSchema===21;
  if(!ok)note='<p class="ncNote ncWarn">호환되지 않는 저장 형식이에요. 데이터 관리에서 JSON을 내보내고 호환 버전을 기다려 주세요.</p>';
- deferred=true;
+ deferred=next.version;
  panel('새 버전이 있어요',versions(next.version)+'<h3>'+escape(next.notes.name)+'</h3><time>'+escape(next.notes.date)+'</time>'+notes(next.notes)+note,
    action('ncClose','나중에')+(ok?action('ncApply',installIcon+'업데이트',true):''),'NULL CIRCUIT  /  UPDATE');
+ el('ncClose').onclick=()=>{
+   try{localStorage.setItem(deferKey,next.version)}catch{}
+   close();
+ };
  if(ok)el('ncApply').onclick=()=>install(next,false);
 }
 function meter(text){
@@ -142,7 +164,7 @@ async function install(meta,initial){
  try{
   const key=await rpc('STAGE',{release:meta},initial?null:progress);
   // A lobby launch that has since entered battle must never switch the running game.
-  if(!initial&&(!inLobby()||!dlg.open))throw Error('로비에서 다시 시도하세요.');
+  if(!initial&&(!inLobby()||document.hidden||!dlg.open))throw Error('로비에서 다시 시도하세요.');
   if(!initial){el('ncPhase').textContent='저장 데이터 백업 중';safeRun()}
   const backup=initial?null:snapshot();
   if(!initial)el('ncPhase').textContent='백업 및 버전 적용 중';
@@ -162,15 +184,18 @@ async function install(meta,initial){
 }
 async function check(manual=false){
  if(checking||locked||!inLobby())return;
- checking=true;
+ checking=true;pendingCheck=false;lastCheck=Date.now();
  status('업데이트 확인 중');
  if(el('ncCheck'))el('ncCheck').disabled=true;
  let meta;
  try{
+   if(!manual && !navigator.onLine && offReady){
+     status('오프라인 · 설치 버전 사용','note');return;
+   }
    meta=await jsonFile('./version.json?check='+Date.now(),6000);
    if(!valid(meta.version)||meta.format!==1||meta.notes?.version!==meta.version||!meta.notes?.name)throw Error('배포 정보를 확인할 수 없어요.');
    if(!registered)registered=register().catch(()=>{registered=null;return false});
-   await Promise.race([registered,new Promise(resolve=>setTimeout(resolve,5000))]);
+   if(!navigator.serviceWorker?.controller)await Promise.race([registered,new Promise(resolve=>setTimeout(resolve,5000))]);
    if(worker||navigator.serviceWorker?.controller)route=await rpc('STATUS');
    offReady=route.current?.version===version;
    if(!route.current){
@@ -183,8 +208,13 @@ async function check(manual=false){
    notice=newer?meta:null;
    if(newer){
       status('v'+meta.version+' 업데이트 가능','ok');
-      if(manual||(!deferred&&route.skip!==meta.version))offer();
+      if(manual||(deferred!==meta.version&&route.skip!==meta.version))offer();
    }else{
+     // Older 2.1.2 routers do not implement AUDIT. Never wait on an unknown command.
+     if(route.audit213 && inLobby() && !await rpc('AUDIT')){
+       offReady=false;
+       throw Error('오프라인 파일이 일부 누락됐어요. 연결 후 다시 확인하세요.');
+     }
      status('최신 · 오프라인 가능','ok');
      if(manual&&inLobby()&&!dlg.open)panel('버전 확인',versions(meta.version,'배포 버전')+'<p>'+(cmp(version,meta.version)===0?'최신 버전을 사용 중이에요.':'설치된 버전이 더 최신이에요. 현재 버전을 유지해요.')+'</p>',action('ncClose','확인',true));
    }
@@ -194,6 +224,7 @@ async function check(manual=false){
    if(manual&&inLobby()&&!dlg.open)info('업데이트 확인 실패',message(e)+' 현재 버전으로 계속할 수 있어요.',true);
  }finally{
    checking=false;
+   if(pendingCheck)queueMicrotask(flushCheck);
    if(el('ncCheck'))el('ncCheck').disabled=false;
    installButton();
  }
@@ -251,25 +282,14 @@ function attach(){
   status(statusText,tone);installButton();
   el('ncCheck').disabled=checking;el('ncCheck').onclick=()=>check(true);
   if(first)el('data20').textContent='▤ 데이터 가져오기';
-  if(notice&&!deferred&&route.skip!==notice.version)offer();
-  if(!offReady&&!checking&&root.dataset.started==='yes'&&navigator.onLine)check(false);
+  if(notice&&deferred!==notice.version&&route.skip!==notice.version&&!pendingCheck)offer();
+  if((pendingCheck||!offReady)&&!checking&&root.dataset.started==='yes'&&navigator.onLine)queueCheck();
  }
  if(!game&&mode==='settings'&&el('dataSettings20')&&!el('ncRecovery')){
     el('dataSettings20').insertAdjacentHTML('beforebegin','<button class="secondary" id="ncRecovery">이전 버전 복구</button>');
     el('ncRecovery').onclick=recover;
  }
 }
-// Extra checks for the simple scalar keys that older offline HTML accepted verbatim.
-window.ncCheckImport=raw=>{
- if(!raw||raw.format!=='NULL-CIRCUIT'||raw.schema!==1||!raw.data)return;
- for(const [key,value] of Object.entries(raw.data)){
-   if(!allowedKey20(key))continue;
-   if(typeof value!=='string'||value.length>4000000)throw Error('저장 항목 형식 오류');
-   if(/^(?:null_|nc_record19_|nc_bestCycle21)/.test(key)&&(!/^\d+$/.test(value)||!Number.isSafeInteger(+value)))throw Error('기록 값 오류');
-   if((key==='nc_live181'||key==='nc_bgm')&&!/^[01]$/.test(value))throw Error('표시 또는 소리 설정 오류');
-   if(key==='nc_fx'&&!['lite','full'].includes(value))throw Error('효과 설정 오류');
- }
-};
 function mount(text){
  const source=new DOMParser().parseFromString(text,'text/html');
  const original=source.title.match(/NULL CIRCUIT\s+(\d+\.\d+(?:\.\d+)?)/)?.[1];
@@ -283,7 +303,7 @@ function mount(text){
  document.title='NULL CIRCUIT '+version;
  const script=document.createElement('script');
  // Only update the displayed release and exported version. No global replacement of gameplay numbers.
- script.textContent=js.replace('function import20(raw) {','function import20(raw) { window.ncCheckImport(raw);').replaceAll("gameVersion: '"+original+"'","gameVersion: '"+version+"'")
+ script.textContent=js.replaceAll("gameVersion: '"+original+"'","gameVersion: '"+version+"'")
     .replaceAll(original+' · BEYOND THE LIMIT',version+' · BEYOND THE LIMIT')
     .replaceAll('게임 버전 '+original,'게임 버전 '+version)
     .replaceAll('NULL CIRCUIT / '+original,'NULL CIRCUIT / '+version)
@@ -294,7 +314,7 @@ function mount(text){
  document.body.append(script);
  window.removeEventListener('error',caught);
  if(fault||!el('launch181')||!el('shell')||!inLobby())throw Error(fault||'게임 로비 초기화 실패');
- if(collectData20().gameVersion!==version)throw Error('게임 버전 연결을 확인하세요.');
+ if(original!==version||collectData20().gameVersion!==version)throw Error('게임 버전 연결을 확인하세요.');
  // React only when the game replaces the menu, never on its render or simulation loop.
  new MutationObserver(attach).observe(el('shell'),{childList:true});
  attach();
@@ -324,7 +344,7 @@ async function start(){
  mount(new TextDecoder().decode(data));
  if(route.trial&&localStorage.getItem('nc_continue'))safeRun();
  if(route.trial||route.restore){
-   await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+   // The menu and its version have been verified. A hidden page may not receive RAF.
    route=await rpc('ACK');
  }
  el('ncLoad').textContent='게임 준비 완료';
@@ -332,7 +352,15 @@ async function start(){
  el('ncSplash').hidden=true;
  check(false);
 }
-window.addEventListener('online',()=>{if(root.dataset.started==='yes'&&inLobby()&&!dlg.open&&!offReady)check()});
-window.addEventListener('pageshow',e=>{if(e.persisted&&root.dataset.started==='yes'&&inLobby())check()});
+window.addEventListener('online',queueCheck);
+window.addEventListener('offline',()=>{
+ if(offReady && !locked)status('오프라인 · 설치 버전 사용','note');
+});
+window.addEventListener('pageshow',e=>{if(e.persisted)queueCheck()});
+document.addEventListener('visibilitychange',()=>{
+ if(document.hidden||root.dataset.started!=='yes')return;
+ if(pendingCheck || (navigator.onLine && Date.now()-lastCheck>300000))queueCheck();
+ else if(notice && deferred!==notice.version && route.skip!==notice.version)offer();
+});
 start().catch(e=>window.ncError(message(e)));
 })();

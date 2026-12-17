@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<title>NULL CIRCUIT 2.1.1</title>
+<title>NULL CIRCUIT 2.1.3</title>
 <style>
 
 *{box-sizing:border-box}
@@ -620,6 +620,10 @@ button{font:inherit;cursor:pointer;color:inherit;touch-action:manipulation}
 @media(max-width:680px){.shell .choice.option.recommended211 .cap{padding-right:0;padding-top:15px}.recommendTag211{top:5px;right:7px;font-size:9px}.recommendReason211{font-size:10px}}
 @media(max-height:480px) and (min-width:681px){.recommendReason211{font-size:10px;padding:1px 0}.recommendTag211{top:5px;right:5px}}
 
+html,body{overscroll-behavior:none}
+:root{--safeL:env(safe-area-inset-left,0px);--safeR:env(safe-area-inset-right,0px);--safeT:env(safe-area-inset-top,0px);--safeB:env(safe-area-inset-bottom,0px)}
+#overlay{padding-left:max(14px,var(--safeL));padding-right:max(14px,var(--safeR));padding-top:max(10px,var(--safeT));padding-bottom:max(10px,var(--safeB))}
+#game,#dash,#coreAction{touch-action:none}
 </style>
 </head>
 <body>
@@ -806,6 +810,8 @@ function save18() {
   }
 }
 function layout18() {
+  const style = getComputedStyle(document.documentElement);
+  const inset = side => Math.max(4,parseFloat(style.getPropertyValue('--safe'+side))||0);
   for (const id of ['dash', 'coreAction']) {
     const b = $(id),
       v = prefs18[id];
@@ -818,8 +824,8 @@ function layout18() {
     Object.assign(b.style, {
       width: size + 'px',
       height: size + 'px',
-      left: clamp(x, size / 2 + 4, W - size / 2 - 4) + 'px',
-      top: clamp(y, size / 2 + 4, H - size / 2 - 4) + 'px',
+      left: clamp(x, size / 2 + inset('L'), W - size / 2 - inset('R')) + 'px',
+      top: clamp(y, size / 2 + inset('T'), H - size / 2 - inset('B')) + 'px',
       opacity: 1,
       background: controlBg20(id, v.alpha),
       transform: 'translate(-50%,-50%)'
@@ -1016,7 +1022,7 @@ function buzz18(ms) {
   } catch {}
 }
 function resize() {
-  if (!innerWidth || !innerHeight) return;
+  if (!innerWidth || innerHeight <= 75) return;
   const oldW = W,
     oldH = H;
   W = innerWidth;
@@ -1028,7 +1034,9 @@ function resize() {
     panel.style.width = `min(100%, ${220 * W / H}px)`;
     panel.dispatchEvent(new Event('layout18'));
   }
-  D = Math.min(devicePixelRatio || 1, 1.25);
+  const ratio = Math.min(devicePixelRatio || 1, 1.25);
+  if (W===oldW && H===oldH && ratio===D && !ctx.isContextLost?.()) return;
+  D = ratio;
   bgKey = "";
   cv.width = W * D;
   cv.height = H * D;
@@ -1037,7 +1045,7 @@ function resize() {
   reproject203(game, oldW, oldH);
 }
 function reproject203(g, oldW, oldH) {
-  joy = null;
+  clearInput();
   grid.clear();
   activeCells.length = 0;
   // 회전 시 전투 영역에 맞춰 위치와 진행 방향을 옮긴다.
@@ -1202,7 +1210,7 @@ function bus203() {
   return busNode203;
 }
 function syncAudio203() {
-  if (!ac || !busNode203) return;
+  if (!ac || !busNode203 || ac.state==='closed') return;
   const target = document.hidden || muted || ['pause', 'labPause', 'countdown19'].includes(mode) ? 0 : .88;
   const t = ac.currentTime;
   busNode203.gain.cancelScheduledValues(t);
@@ -1222,15 +1230,14 @@ function impact203(g, id, crit) {
   if (crit || ex && ['mine', 'nova', 'missile', 'lunar'].includes(src)) sound(Math.max(65, f * .48), .133, 'sine', .016);
 }
 function sound(f = 330, d = .08, type = 'sine', v = .045) {
-  if (document.hidden || muted || !prefs18.sfx) return;
+  if (document.hidden || sleeping213 || muted || !prefs18.sfx) return;
   v *= prefs18.sfx / 100;
   const stamp = performance.now();
   if (d < .1 && stamp - lastSound < 65) return;
   if (audio18.voices >= 16) return;
   lastSound = stamp;
   try {
-    ac = ac || new (window.AudioContext || window.webkitAudioContext)();
-    if (ac.state === 'suspended') ac.resume();
+    if (!ac || ac.state !== 'running') return;
     let o = ac.createOscillator(),
       g = ac.createGain();
     o.type = type;
@@ -1384,14 +1391,17 @@ function ambient18(now) {
 }
 function unlock18() {
   try {
-    ac = ac || new (window.AudioContext || window.webkitAudioContext)();
-    if (ac.state === 'suspended') ac.resume().catch(() => {});
+    if (document.hidden) return;
+    if (!ac || ac.state==='closed') {
+      busNode203=null;
+      ac=new (window.AudioContext || window.webkitAudioContext)();
+    }
+    if (ac.state === 'suspended' || ac.state === 'interrupted') ac.resume().then(syncAudio203).catch(() => {});
   } catch {}
 }
-addEventListener('pointerdown', unlock18, {
-  passive: true
-});
-addEventListener('keydown', unlock18);
+addEventListener('pointerdown', unlock18, {passive:true,capture:true});
+addEventListener('pointerup', unlock18, {passive:true,capture:true});
+addEventListener('keydown', unlock18,true);
 document.addEventListener('click', e => {
   if (e.target.closest?.('button')) sfx18('ui', .045);
 });
@@ -2215,9 +2225,9 @@ function clearInput() {
   const old = joy;
   joy = null;
   keys = {};
-  if (old && cv.hasPointerCapture && cv.hasPointerCapture(old.id)) {
+  if (old && cv.hasPointerCapture) {
     try {
-      cv.releasePointerCapture(old.id);
+      if(cv.hasPointerCapture(old.id))cv.releasePointerCapture(old.id);
     } catch {}
   }
 }
@@ -2698,13 +2708,15 @@ function gem(x, y, v) {
 
 // 이동이 끝난 뒤 한 번만 색인한다. 밀려서 칸이 바뀐 적만 재등록한다.
 const CELL = CONFIG.cellSize;
+let minCellX213, maxCellX213, minCellY213, maxCellY213;
 const grid = new Map(),
   activeCells = [];
 function cellKey(x, y) {
   return x + y * 65536;
 }
 function register(e) {
-  const key = cellKey(Math.floor(e.x / CELL), Math.floor(e.y / CELL));
+  const gx=Math.floor(e.x/CELL), gy=Math.floor(e.y/CELL);
+  const key = cellKey(gx,gy);
   let cell = grid.get(key);
   if (!cell) {
     cell = [];
@@ -2719,12 +2731,18 @@ function register(e) {
       last.slot = e.slot;
     }
   }
-  if (!cell.length) activeCells.push(cell);
+  if (!cell.length) {
+    activeCells.push(cell);
+    minCellX213=Math.min(minCellX213,gx); maxCellX213=Math.max(maxCellX213,gx);
+    minCellY213=Math.min(minCellY213,gy); maxCellY213=Math.max(maxCellY213,gy);
+  }
   e.cell = cell;
   e.slot = cell.length;
   cell.push(e);
 }
 function spatial(es) {
+  minCellX213=minCellY213=Infinity;
+  maxCellX213=maxCellY213=-Infinity;
   for (const c of activeCells) c.length = 0;
   activeCells.length = 0;
   for (const e of es) {
@@ -2738,6 +2756,11 @@ function nearby(map, x, y, r, fn) {
     x1 = Math.floor((x + r) / CELL),
     y0 = Math.floor((y - r) / CELL),
     y1 = Math.floor((y + r) / CELL);
+  // A large area buff must not scan empty tiles beyond the enemies.
+  if(map===grid){
+    x0=Math.max(x0,minCellX213); x1=Math.min(x1,maxCellX213);
+    y0=Math.max(y0,minCellY213); y1=Math.min(y1,maxCellY213);
+  }
   for (let a = x0; a <= x1; a++) for (let b = y0; b <= y1; b++) {
     let cell = map.get(cellKey(a, b));
     if (cell) for (let e of cell) if (!e.dead) fn(e);
@@ -3549,7 +3572,9 @@ addEventListener('keydown', e => {
 });
 addEventListener('keyup', e => keys[e.code] = false);
 addEventListener('blur', () => {
+  clearInput();
   if (mode === 'play') background203();
+  if (mode === 'countdown19') suspendCount213();
 });
 cv.addEventListener('pointerdown', e => {
   if (mode !== 'play' || joy || e.pointerType === 'mouse' && e.button !== 0) return;
@@ -3713,12 +3738,35 @@ function clearSpecial(g, e) {
   for (const m of g.enemies) if (m.master === e) m.dead = true;
   compact(g.dangers, v => v.owner !== e);
   compact(g.hazards, h => h.owner !== e);
+  compactShot20(g.hostile, b => b.ownerId !== e.id);
+  if (g.link21?.id === e.id) g.link21 = null;
+  e.wait213 = 0;
+  e.cast213 = null;
   e.anchor202 = false;
   e.move202 = '';
   e.wind = e.charge = 0;
 }
-function bossBusy204(g, e) {
-  return g.dangers.some(v => v.owner === e && v.t > 1e-8 && v.kind !== 'cooling') || g.hazards.some(v => v.owner === e && v.t > 1e-8 && !v.spent) || e.wind > 0 || e.charge > 0;
+// A pattern owns its warnings, impacts and armed splits, not its cosmetic tail.
+function pending213(v) {
+  return v.t > 1e-8 && !v.outgoing && !v.done && v.kind !== 'cooling' &&
+    !((v.kind === 'markers' || v.kind === 'fronts') && v.step >= v.count);
+}
+function patternState213(g,e) {
+  if (e.intro > 0) return 'intro';
+  if (e.wind > 0 || e.charge > 0) return 'active';
+  let warning = false;
+  for (const v of g.dangers) if (v.owner === e && pending213(v)) {
+    if (e.phasePending204 && (v.kind==='split' || v.kind==='spiral' || v.kind==='seek') && v.step>=v.count) continue;
+    if (v.t <= v.span && v.kind !== 'markers' && v.kind !== 'fronts') return 'active';
+    warning = true;
+  }
+  if (warning || g.hazards.some(h => h.owner === e && h.t > 0 && !h.spent)) return 'warning';
+  for (const b of g.hostile) if (b.ownerId === e.id && b.pieces > 0 && b.t > 0) return 'active';
+  return e.move202 ? 'finished' : e.cd > 0 ? 'recovery' : 'idle';
+}
+function bossBusy204(g,e) {
+  const state = patternState213(g,e);
+  return state === 'warning' || state === 'active';
 }
 function finishPhases204(g) {
   for (const e of g.enemies) if (!e.dead && e.type === 'boss' && e.phasePending204 && !bossBusy204(g,e)) transformBoss(g,e);
@@ -3726,10 +3774,7 @@ function finishPhases204(g) {
 function transformBoss(g, e) {
   if (!e.phasePending204 || e.rank >= ((e.bossIndex===3||g.cycle19>=4)?4:3)) return;
   e.phasePending204 = false;
-  e.anchor202 = false;
-  e.move202 = '';
-  e.wind = e.charge = 0;
-  // Old bullets, including delayed splits, are deliberately retained.
+  clearSpecial(g,e);
   e.prevColor = e.c;
   e.rank++;
   tune202(g, e);
@@ -3756,6 +3801,13 @@ function restoreBoss202(g, resized) {
   const legacy = g.enemies.some(e => e.type === 'boss' && !e.rules202);
   if (g.mode19 === 'rush') compact(g.enemies, e => e.type === 'boss');
   if (legacy) recycleAll20(g.hostile);
+  else {
+    const owners = new Set(g.enemies.filter(m => m.type === 'boss' && !m.dead).map(m => m.id));
+    compactShot20(g.hostile,b => !b.type202 || owners.has(b.ownerId));
+  }
+  for (const v of g.dangers) if (v.kind === 'shelter' && pending213(v) && v.owner && !shelterFree213(g,v.x,v.y,g.p.r)) {
+    Object.assign(v,shelterPoint213(g,v.owner,Math.atan2(v.y-g.p.y,v.x-g.p.x),98,v.r));
+  }
   if (resized && g.enemies.some(e => e.type === 'boss')) g.inv = Math.max(g.inv, .42);
   for (const e of g.enemies) {
     if (e.dead || e.type !== 'boss') continue;
@@ -3813,6 +3865,24 @@ function clearPoint202(g, e, a, d) {
   }
   return best;
 }
+// Keep the destination and the route to it outside solid geometry.
+function shelterFree213(g,x,y,r) {
+  return x>=r && x<=W-r && y>=75+r && y<=H-r && clip20(g,x,y,x,y,r)===1;
+}
+function shelterPoint213(g,e,a,d,r) {
+  const p=g.p;
+  for (const radius of [r,p.r+3]) {
+    for (const reach of [d,d*.65,d*.3]) for(let j=0;j<24;j++) {
+      const ang=a+(j%2?-1:1)*Math.ceil(j/2)*TAU/24;
+      const x=clamp(p.x+reach*Math.cos(ang),radius,W-radius);
+      const y=clamp(p.y+reach*Math.sin(ang),75+radius,H-radius);
+      if (!shelterFree213(g,x,y,radius) || distSq(p,{x,y})>(d+3)**2 ||
+          clip20(g,p.x,p.y,x,y,p.r)<1 || g.enemies.some(b=>b.type==='boss'&&!b.dead&&segment202(p.x,p.y,x,y,b,p.r+b.r+2))) continue;
+      return {x,y};
+    }
+  }
+  return {x:p.x,y:p.y};
+}
 const cues202 = {
   cross: [184, .40, 4],
   lance: [116, .52, 6],
@@ -3869,19 +3939,31 @@ function bossAttack(e, a) {
     p = g.p,
     d = Math.sqrt(distSq(e, p)),
     m = e.mod;
-  if(g.dual21&&g.dangers.some(v=>v.owner!==e&&!v.outgoing&&v.kind!=='cooling')){
-    e.cd=.18;return
-  }
-  if (!m || g.dangers.length > 16) {
-    e.cd = .25;
-    return;
-  }
-  if (g.dangers.some(v => !v.outgoing && (v.owner === e || v.kind === 'shelter' || v.kind === 'wave' || v.kind === 'dash' || v.kind === 'cross')) || g.hostile.length > MAX_HOSTILE * .70) {
+  if (!m || g.dangers.length > 16 || g.hostile.length > MAX_HOSTILE * .70 || bossBusy204(g,e)) {
     e.cd = .15;
     return;
   }
+  const other = g.dual21 && g.enemies.find(b => b !== e && !b.dead && b.type === 'boss');
+  const concurrent = other && bossBusy204(g,other);
+  // Do not let the earlier array entry monopolize exclusive attacks.
+  if (other && !concurrent && other.wait213 > (e.wait213 || 0) && !other.phasePending204 && other.intro <= 0) {
+    e.cd = .15;
+    return;
+  }
+  let complement;
+  if (concurrent) {
+    const prev = other.cast213;
+    if (prev && !prev.combo && !prev.assist && g.hostile.length < 31) {
+      complement = ({spiral:'chain', seek:'chain', chain:'seek'})[prev.kind];
+    }
+    if (!complement) {
+      e.wait213 = (e.wait213 || 0) + 1;
+      e.cd = .12;
+      return;
+    }
+  }
   const hidden = clip20(g, e.x, e.y, p.x, p.y, 6) < 1;
-  if (hidden && e.cover203 >= 1) {
+  if (!concurrent && hidden && e.cover203 >= 1) {
     e.cover203 = 0;
     const dest = detour20(g, e, p, e.r);
     if (dest) {
@@ -3895,21 +3977,29 @@ function bossAttack(e, a) {
   if(g.dual21&&hasMut21(g,8)&&g.link21&&g.link21.id!==e.id){
     kind=({wave:'chain',chain:'spiral',spiral:'lance',lance:'dash',dash:'wave'})[g.link21.kind]||'spiral'
   }
-  if (kind === 'shelter' && (g.dangers.some(v => !v.outgoing) || g.hostile.some(b => segment202(b.x, b.y, b.x + 2 * b.vx, b.y + 2 * b.vy, p, 166)))) kind = 'wave';
+  if (kind === 'shelter' && (g.dangers.some(pending213) || g.hostile.some(b => segment202(b.x, b.y, b.x + 2 * b.vx, b.y + 2 * b.vy, p, 166)))) kind = 'wave';
   if (kind === 'cross' && d < 98) kind = e.lastMoves[0] === 'chain' ? 'dash' : 'chain';
   if (kind === 'dash' && d < 76) kind = 'chain';
   if (kind === e.lastMoves[0]) kind = kind === 'chain' ? 'wave' : 'chain';
-  const crowded = g.dangers.some(v => !v.outgoing) || g.hazards.some(z => !z.spent && distSq(z, p) < (z.r + 86) ** 2) || g.hostile.some(b => segment202(b.x, b.y, b.x + b.vx * .55, b.y + b.vy * .55, p, 62 + b.r));
-  const combo = !crowded && d > 140 && (!hidden || kind === 'cross') && pairs202[kind] && Math.random()<[0,.25,.5,.75][e.rank-1] && !(g.dual21&&g.hostile.length>30);
+  if (complement) kind = complement;
+  const crowded = concurrent || g.dangers.some(pending213) || g.hazards.some(z => !z.spent && distSq(z, p) < (z.r + 86) ** 2) || g.hostile.some(b => segment202(b.x, b.y, b.x + b.vx * .55, b.y + b.vy * .55, p, 62 + b.r));
+  // Avoid closing a forced route with a second attack. Phase odds are unchanged.
+  const compatible = pairs202[kind] && !(kind === 'cross' && e.rank >= 3) &&
+    !(kind === 'dash' && e.rank >= 3) && !(kind === 'well' && e.rank >= 3) &&
+    !(kind === 'split' && e.rank >= 3 && (d<235 || g.hostile.length>18));
+  const combo = !!(!crowded && compatible && d > 140 && (!hidden || kind === 'cross') &&
+    !(g.dual21 && g.hostile.length > 30) && Math.random() < [0,.25,.5,.75][e.rank-1]);
+  e.wait213 = 0;
+  e.cast213 = {kind, combo, assist:!!complement};
   if(g.dual21)g.link21={id:e.id,kind};
   const pair = e.bossIndex === 1 && kind === 'split' && e.rank >= 2 ? 'seek' : e.bossIndex === 2 && kind === 'chain' ? 'spiral' : e.rage && kind === 'spiral' ? 'split' : pairs202[kind];
   e.lastMoves = [kind, ...e.lastMoves.slice(0, 1)];
   e.phase++;
-  const twin = e.rank>=3 && kind === 'cross' && combo;
-  e.move202 = twin ? '적색 편광 · 이중 회전' : moves202[kind] + (combo ? ' + ' + moves202[pair] : '');
+  const twin = e.rank>=3 && kind === 'cross';
+  e.move202 = moves202[kind] + (twin ? ' · 이중 회전' : '') + (combo ? ' + ' + moves202[pair] : '');
   e.anchor202 = ['cross', 'lance', 'dash', 'wave', 'shelter'].includes(kind);
   const dir = (e.phase + e.rank + g.map19) % 2 ? 1 : -1;
-  cast202(g, e, kind, a, dir, false, kind);
+  cast202(g, e, kind, a, dir, !!complement, complement ? other.cast213.kind : kind);
   if (combo) cast202(g, e, pair, a, dir, true, kind);
   e.cd = .12;
   sound(325 + e.bossIndex * 92, .27, 'sine', .027);
@@ -3945,7 +4035,7 @@ function cast202(g, e, kind, a, dir, sub, main) {
     });
     if (v) planDash202(g, v, a);
   } else if (kind === 'shelter') {
-    const q = clearPoint202(g, e, Math.atan2(H * .5 - p.y, W * .5 - p.x), difficulty === 0 ? 89 : 124);
+    const q = shelterPoint213(g, e, Math.atan2(H * .5 - p.y, W * .5 - p.x), difficulty === 0 ? 89 : 124, [82,69,58][difficulty]);
     add202(g, e, kind, wind(e.rage ? 1.65 : 1.92), .25, {
       x: q.x,
       y: q.y,
@@ -4012,6 +4102,7 @@ function beam202(g, v, age, live) {
     cross = v.kind === 'cross';
   const z = clamp(age / v.span, 0, 1);
   const twin = e.rank>=3 && cross;
+  let hitThisBeam = false;
   const turn = twin ? .37 * Math.sin(2 * Math.PI * z) : v.reverse ? Math.sin(z * Math.PI) * .73 - z * .18 : z * .91;
   const delta = e.rank===1&&cross?0:v.dir*m.spin*turn;
   v.x = e.x;
@@ -4029,7 +4120,7 @@ function beam202(g, v, age, live) {
     arm.y = v.y + dy * d;
     arm.a = a;
     arm.len = d;
-    if (!live) continue;
+    if (!live || hitThisBeam) continue;
     const radius = g.p.r + v.r;
     let touched = segment202(v.x, v.y, arm.x, arm.y, g.p, radius);
     if (!touched && cross && old != null && Math.abs(a - old) * d > radius) {
@@ -4040,6 +4131,7 @@ function beam202(g, v, age, live) {
       }
     }
     if (touched) {
+      hitThisBeam = true;
       hurt((cross ? 14 : 17) * m.power);
       if (mode !== 'play') return;
     }
@@ -4138,7 +4230,7 @@ function schedule202(g, v, age) {
       thick: 7,
       speed,
       reach,
-      ref: d
+      ref: Math.sqrt(distSq(p,origin))
     });
   } else {
     let x = p.x,
@@ -4161,7 +4253,11 @@ function schedule202(g, v, age) {
     }
     if(!v.sub&&e.rank>=3){x+=Math.cos(a)*Math.sin(i)*55;y+=Math.sin(a)*Math.sin(i)*55}
     // 이미 예고 중인 안전 구역과 겹치는 보조 장판은 생략한다.
-    if (v.sub && g.dangers.some(z => z.kind === 'wave' && !z.outgoing && Math.abs(angleDiff202(Math.atan2(y - z.y, x - z.x), z.a)) < z.gap + .08)) return;
+    if (v.sub && g.dangers.some(z => {
+      if (z.kind!=='wave' || !pending213(z)) return false;
+      const dx=x-z.x, dy=y-z.y, reach=Math.hypot(dx,dy), margin=36+p.r;
+      return reach<=margin || Math.abs(angleDiff202(Math.atan2(dy,dx),z.a))<=z.gap+Math.asin(margin/reach);
+    })) return;
     add202(g, e, 'chain', v.lead + Math.max(.85, 1.10 * m.wind), .34, {
       x: clamp(x, 12, W - 12),
       y: clamp(y, 76, H - 12),
@@ -4246,7 +4342,7 @@ function specialStep(g, dt) {
       power = e.mod.power;
     if (v.ghosts) for (const q of v.ghosts) q.t -= dt;
     if (kind === 'cross' || kind === 'lance') {
-      beam202(g, v, age, age >= 0);
+      beam202(g, v, age, age >= 0 && v.t > 0);
       if (v.t <= 0) add202(g, e, 'cooling', 0, .16, {
         x: v.x,
         y: v.y,
@@ -4258,7 +4354,11 @@ function specialStep(g, dt) {
     }
     if(kind==='shelter'&&e.rank>=2&&age<-.5){
       const t=Math.min(1,dt*2);
-      v.x+=(clamp(p.x,30,W-30)-v.x)*t;v.y+=(clamp(p.y,80,H-20)-v.y)*t
+      const x=v.x+(p.x-v.x)*t, y=v.y+(p.y-v.y)*t;
+      const r=shelterFree213(g,v.x,v.y,v.r)?v.r:p.r+3;
+      if(shelterFree213(g,x,y,r) && clip20(g,v.x,v.y,x,y,p.r)===1 && clip20(g,p.x,p.y,x,y,p.r)===1){
+        v.x=x; v.y=y;
+      }
     }
     if(kind==='chain'&&e.rank>=3&&v.order>1&&age<-.48&&!v.sub){
       const d=Math.sqrt(distSq(v,p));
@@ -4273,7 +4373,7 @@ function specialStep(g, dt) {
       if (moves202[kind] && kind !== 'well') moveCue202(kind, v.sub ? .55 : 1);
     }
     if (kind === 'markers' || kind === 'fronts') schedule202(g, v, age);else if (kind === 'dash') dashStep202(g, v, age);else if (kind === 'trace') {
-      if (segment202(v.x, v.y, v.xx, v.yy, p, p.r + v.r)) hurt(11 * power);
+      if (v.t > 0 && segment202(v.x, v.y, v.xx, v.yy, p, p.r + v.r)) hurt(11 * power);
     } else if (kind === 'spiral' || kind === 'split' || kind === 'seek') volley202(g, v, age);else if (kind === 'wave') {
       const prev = v.r,
         d = Math.sqrt(distSq(v, p));
@@ -4305,7 +4405,7 @@ function specialStep(g, dt) {
     } else if (!v.done && (kind === 'chain' || kind === 'shelter')) {
       v.done = true;
       if(kind==='shelter'&&e.rank>=3&&v.passes21>0){
-        const q=clearPoint202(g,e,g.total,98);
+        const q=shelterPoint213(g,e,g.total,98,v.r);
         add202(g,e,'shelter',1.42,.25,{x:q.x,y:q.y,r:v.r,passes21:v.passes21-1})
       }
       if (kind === 'chain' ? distSq(p, v) < (p.r + v.r) ** 2 : distSq(p, v) > v.r * v.r) hurt((kind === 'chain' ? 16 : 20) * power);
@@ -4316,7 +4416,8 @@ function specialStep(g, dt) {
   compact(g.dangers, active);
   for (const e of g.enemies) {
     if (!e.move202 || e.dead) continue;
-    if (!g.dangers.some(v => v.owner === e && !v.outgoing)) {
+    if (!bossBusy204(g,e)) {
+      e.cast213 = null;
       e.anchor202 = false;
       e.move202 = '';
       e.cd = .465*e.mod.rest;
@@ -4803,12 +4904,12 @@ function update(dt) {
   musicStep(g);
   moveEnemies(g, dt);
   if (!(g.buff19.stop > g.total)) specialStep(g, dt);
-  if (mode === 'play') finishPhases204(g);
   if (mode !== 'play') return;
   const index = spatial(g.enemies);
   if (!(g.buff19.stop > g.total)) resolveContacts(g, dt, index);
   if (mode !== 'play') return;
   if (!(g.buff19.stop > g.total)) updateHazards(g, dt);
+  if (mode === 'play') finishPhases204(g);
   if (mode !== 'play') return;
   coreStep(g, dt, index);
   runAttacks(g, dt, index);
@@ -6281,7 +6382,9 @@ function updateHostile(g, dt) {
     }
     if (b.pieces > 0 && b.t > 0 && b.delay202 <= 0 && insideMargin(b)) {
       b.t = 0;
-      const count = b.pieces,
+      const boss = g.enemies.find(m => m.id === b.ownerId && !m.dead && m.type === 'boss');
+      if (!boss || (b.type202 !== 'split' && b.type202 !== 'shard')) continue;
+      const count = Math.min(b.pieces,b.type202 === 'split' ? 8 : 3),
         speed = Math.hypot(b.vx, b.vy) * 1.14,
         aim = Math.atan2(p.y - b.y, p.x - b.x);
       const emitter = {
@@ -6292,9 +6395,9 @@ function updateHostile(g, dt) {
         const a = b.turn + (j + .5) * TAU / count;
         if (distSq(p, b) < 95 ** 2 && Math.abs(angleDiff202(a, aim)) < .78) continue;
         const child=fire202(g,emitter,b.x,b.y,a,speed,b.dmg*.76,4.3,'shard');
-        if(child&&b.depth21>0&&j%3===0&&distSq(p,b)>115**2){
+        if(child&&b.type202==="split"&&b.depth21>0&&j%3===0&&distSq(p,b)>115**2){
           child.delay202=.52+(b.depth21>1?j*.09:0);child.pieces=3;child.turn=a;child.depth21=0;
-          if(b.depth21>1&&j===0)hazard(b.x,b.y,50,.98,b.dmg*.75,g.enemies.find(e=>e.id===b.ownerId)||null);
+          if(b.depth21>1&&j===0)hazard(b.x,b.y,50,.98,b.dmg*.75,boss);
         }
       }
       ring(b.x, b.y, 24, b.c);
@@ -7419,7 +7522,10 @@ function muzzle202(g, v, k) {
     const a = v.a + (spiral ? j * TAU / n : (j - (n - 1) * .5) * (split ? .53 : .255) - v.dir * .06);
     const dx = Math.cos(a),
       dy = Math.sin(a);
-    const d = ray20(g, e.x, e.y, dx, dy, range, 5);
+    const aim = Math.atan2(g.p.y-e.y,g.p.x-e.x);
+    const diff = Math.abs(angleDiff202(a,aim));
+    if ((distSq(g.p,e)<95**2 && diff<.43) || (v.sub && !split && diff<.4)) continue;
+    const d = range*clip20(g,e.x,e.y,e.x+range*dx,e.y+range*dy,split?10:spiral?4.4:5.5);
     if (d < 39) continue;
     const x = e.x + dx * d,
       y = e.y + dy * d;
@@ -7457,10 +7563,10 @@ function drawSpecial(g, t) {
   let prepared = null;
   for (const e of g.enemies) if (!e.dead && e.type === 'boss') transition202(e, t);
   for (const v of g.dangers) {
-    if (v.t <= 0 || v.owner.dead) continue;
+    if (v.t <= 0 || v.owner.dead || (v.kind==='shelter' && v.done && v.passes21>0)) continue;
     const warn = v.t > v.span,
       k = clamp(warn ? 1 - (v.t - v.span) / v.wind : 1 - v.t / v.span, 0, 1);
-    if (warn && !v.sub && (!v.order || v.order === 1) && v.kind !== 'trace' && prepared !== v.owner) {
+    if (warn && (!v.sub || v.owner.cast213?.assist) && (!v.order || v.order === 1) && v.kind !== 'trace' && prepared !== v.owner) {
       prepare202(v.owner, k, t);
       prepared = v.owner;
     }
@@ -7468,7 +7574,7 @@ function drawSpecial(g, t) {
       case 'spiral':
       case 'split':
       case 'seek':
-        if (warn && !v.sub) muzzle202(g, v, k);
+        if (warn && (!v.sub || v.owner.cast213?.assist)) muzzle202(g, v, k);
         break;
       case 'cooling':
         cooling202(v);
@@ -7945,7 +8051,13 @@ function draw(now) {
 // 고정 60Hz. 짧은 프레임 지연은 따라잡고 앱 전환처럼 긴 중단은 건너뛴다.
 let previousMode = '',
   previousDraw = 0;
+let frame213 = null;
+function schedule213(){
+  if (frame213===null && !document.hidden && !sleeping213) frame213=requestAnimationFrame(loop);
+}
 function loop(now) {
+  frame213=null;
+  if(document.hidden)return;
   const elapsed = clamp((now - last) / 1000, 0, CONFIG.maxCatchup);
   ambient18(now);
   last = now;
@@ -7976,7 +8088,7 @@ function loop(now) {
     draw20(now);
   }
   previousMode = mode;
-  requestAnimationFrame(loop);
+  schedule213();
 }
 // 1.9 – lobby, resonance telemetry, independent combat laboratory.
 let selected181 = 'pulse',
@@ -8003,7 +8115,7 @@ function lobby181() {
   $('toast').style.opacity = 0;
   gEventHide181();
   const c = cores.find(v => v.id === selected181) || cores[0];
-  show(`<div class="lobby181"><section><div class="logo181">NULL<i> /</i><br>CIRCUIT<i>.</i></div><div class="modebar"><span id="detail"></span></div><button class="primary launch181" id="launch181">전투 준비　▶</button><div class="links181"><button class="secondary" id="guide">◇ 조합 도감</button><button class="secondary" id="lab181">⌁ 무기 테스트장</button><button class="secondary" id="history181">▤ 전투 기록</button><button class="secondary" id="settings18">⚙ 환경 설정</button></div></section><section class="core181" style="--accent:${c.c}"><div class="art181">${coreArt181(c)}</div><div><h2>${c.n}</h2><div class="small">${c.tag} · ${c.d}</div><div class="coreInfo">${descriptions[c.id]}</div></div><div class="stats181row"><div><b>${c.hp}</b>내구도</div><div><b>${c.damage}</b>기본탄 피해</div><div><b>${c.speed}</b>이동 속도</div></div><button class="secondary" id="cores181">코어 변경　›</button></section></div><div class="lobbyfoot181"><span id="record"></span><span>2.1.1 · BEYOND THE LIMIT</span></div>`);
+  show(`<div class="lobby181"><section><div class="logo181">NULL<i> /</i><br>CIRCUIT<i>.</i></div><div class="modebar"><span id="detail"></span></div><button class="primary launch181" id="launch181">전투 준비　▶</button><div class="links181"><button class="secondary" id="guide">◇ 조합 도감</button><button class="secondary" id="lab181">⌁ 무기 테스트장</button><button class="secondary" id="history181">▤ 전투 기록</button><button class="secondary" id="settings18">⚙ 환경 설정</button></div></section><section class="core181" style="--accent:${c.c}"><div class="art181">${coreArt181(c)}</div><div><h2>${c.n}</h2><div class="small">${c.tag} · ${c.d}</div><div class="coreInfo">${descriptions[c.id]}</div></div><div class="stats181row"><div><b>${c.hp}</b>내구도</div><div><b>${c.damage}</b>기본탄 피해</div><div><b>${c.speed}</b>이동 속도</div></div><button class="secondary" id="cores181">코어 변경　›</button></section></div><div class="lobbyfoot181"><span id="record"></span><span>2.1.3</span></div>`);
   $('launch181').onclick=()=>prepare21(c,!!saved?.g);
   $('cores181').onclick = coreSelect181;
   $('guide').onclick = guide;
@@ -9781,12 +9893,15 @@ function validateRun20(v) {
   if (g.trait19 != null && !integer20(g.trait19, 2)) bad('코어 특성 오류');
   if (g.growth204 != null && (!isObj20(g.growth204) || Object.entries(g.growth204).some(([id,n]) => !growthDefs204.some(d=>d[0]===id) || !Number.isFinite(n) || n < 0))) bad('랜덤 성장 수치 오류');
   if (g.growthCount204 != null && !integer20(g.growthCount204)) bad('랜덤 성장 횟수 오류');
-  if (g.growthQueue204 != null && (!Array.isArray(g.growthQueue204) || g.growthQueue204.length > 10000 || g.growthQueue204.some(v=>!growthDefs204.some(d=>d[0]===v.id)||!Number.isFinite(v.amount)||v.amount<=0||!integer20(v.grade,3)||v.index!=null&&!integer20(v.index)))) bad('성장 알림 데이터 오류');
+  if (g.growthQueue204 != null && (!Array.isArray(g.growthQueue204) || g.growthQueue204.length > 10000 || g.growthQueue204.some(v=>!growthDefs204.some(d=>d[0]===v.id)||!Number.isFinite(v.amount)||v.amount<=0||!integer20(v.grade,3)||v.times213!=null&&(!integer20(v.times213)||v.times213<1)||v.index!=null&&!integer20(v.index)))) bad('성장 알림 데이터 오류');
   if (g.pads.some(p => !integer20(p.kind, padTypes.length - 1) || !(p.r > 0)) || g.rocks.some(r => !(r.r > 0) || r.rot20 != null && !integer20(r.rot20, 3))) bad('지형 데이터 오류');
   const ids = new Set();
   for (const e of g.enemies) {
     if (!integer20(e.id) || ids.has(e.id) || !Array.isArray(e.orbitHits) || !Number.isFinite(e.hp) || !(e.r > 0) || !own(enemyStats[0], e.type) && e.type !== 'mirror') bad('적 상태 오류');
     ids.add(e.id);
+    if(e.cast213!=null && (!isObj20(e.cast213) || !own(moves202,e.cast213.kind) ||
+      typeof e.cast213.combo!=='boolean' || typeof e.cast213.assist!=='boolean')) bad('보스 복합 공격 오류');
+    if(e.wait213!=null && !integer20(e.wait213)) bad('보스 대기 상태 오류');
     if (e.phasePending204 != null && typeof e.phasePending204 !== 'boolean') bad('보스 전환 상태 오류');
     if (e.type === 'boss' && (!integer20(e.bossIndex, 3) || !(e.maxHp > 0) || !integer20(e.rank, (e.bossIndex===3||g.cycle19>=4)?4:3) || !e.rank || e.rules202 && !Array.isArray(e.lastMoves))) bad('보스 단계 오류');
   }
@@ -9814,6 +9929,9 @@ function store203(key, value) {
   localStorage.setItem(key, value);
   if (localStorage.getItem(key) !== value) throw Error('기록 확인 실패');
 }
+function quarantine213(value) {
+  if(value!==null && localStorage.getItem('nc_corrupt213')!==value)store203('nc_corrupt213',value);
+}
 function save19(g) {
   pending203 = null;
   if (!g || g !== game || g.lab || mode === 'end' || mode === 'countdown19' || importing203) return false;
@@ -9828,7 +9946,7 @@ function save19(g) {
       if (!ok) try {
         decode203(old);
         ok = true;
-      } catch {}
+      } catch {quarantine213(old)}
       if (ok) try {
         store203(backupKey203, old);
       } catch {}
@@ -9873,6 +9991,7 @@ function readSave19() {
         saveNotice201 = '기본 저장 복구 · ' + (reason || '기본 파일 없음') + ' · 백업 사용';
         memorySave201 = data;
         try {
+          quarantine213(localStorage.getItem(saveKey19));
           store203(saveKey19, data);
           verified203 = data;
           canSave19 = true;
@@ -9913,6 +10032,17 @@ function restoreOffer191(g, id) {
     } : null;
   }
   return byId[id] || supplies.find(u => u.id === id);
+}
+// The countdown uses a single cancellable timer, including on BFCache restores.
+let countdown213=null;
+function suspendCount213(){
+  if(!countdown213)return;
+  clearTimeout(countdown213.timer);
+  countdown213.timer=null;
+}
+function resumeCount213(){
+  const c=countdown213;
+  if(!document.hidden && c && c.timer===null)c.restart();
 }
 function resume19() {
   try {
@@ -9967,6 +10097,7 @@ function resume19() {
     }
     g.saveAt = g.total + 8;
     g.growthNoticeUntil204 = 0;
+    if(g.growthQueue204?.length>64)groupNotices213(g.growthQueue204);
     $('growthNotice204').style.display='none';
     g.hitStop = 0;
     g.hudT = .13;
@@ -9979,13 +10110,14 @@ function resume19() {
     hud();
     mode = 'countdown19';
     let n = 3;
+    suspendCount213();
+    const timer=countdown213={timer:null,restart:()=>{n=3;count()}};
     function count() {
-      if (game !== g || mode !== 'countdown19') return;
-      if (document.hidden) {
-        setTimeout(count, 250);
-        return;
-      }
+      if(timer!==countdown213)return;
+      if (game !== g || mode !== 'countdown19') {countdown213=null;return}
+      if (document.hidden) {suspendCount213();return}
       if (n === 0) {
+        countdown213=null;
         if (raw.mode === 'reveal') {
           const state = g.reveal203;
           if (state?.kind === 'oc' && g.oc.has(state.id)) {
@@ -10014,7 +10146,7 @@ function resume19() {
         return;
       }
       show(`<div style="text-align:center"><h1 class="logo">${n--}</h1></div>`);
-      setTimeout(count, 1000);
+      timer.timer=setTimeout(count, 1000);
     }
     count();
   } catch (err) {
@@ -10234,7 +10366,7 @@ function collectData20() {
   return {
     format: 'NULL-CIRCUIT',
     schema: 1,
-    gameVersion: '2.1.1',
+    gameVersion: '2.1.3',
     data
   };
 }
@@ -10267,7 +10399,9 @@ function restoreData203(raw) {
     broken = [];
   for (const [k, v] of Object.entries(raw.data)) {
     if (!allowedKey20(k) || typeof v !== 'string' || v.length > 4000000) continue;
-    if(k==='nc_bestCycle21'&&!/^[0-9]{1,9}$/.test(v))continue;
+    if (/^(?:null_|nc_record19_|nc_bestCycle21)/.test(k) && (!/^\d+$/.test(v) || !Number.isSafeInteger(+v))) throw Error('기록 값 오류');
+    if ((k==='nc_live181'||k==='nc_bgm')&&!/^[01]$/.test(v)) throw Error('표시 또는 소리 설정 오류');
+    if (k==='nc_fx'&&!['lite','full'].includes(v)) throw Error('효과 설정 오류');
     if (k === KEY20 || k === BACK20 || k === 'nc_profile_archive201') {
       if (!isObj20(JSON.parse(v)) || localStorage.getItem(k) != null) continue;
     } else if (k === 'nc_graphics201') {
@@ -10300,7 +10434,7 @@ function restoreData203(raw) {
     }
     data[k] = v;
   }
-  if (!data[KEY20] && !data.nc_settings18 && !data.nc_graphics201 && !data[saveKey19] && !data.nc_continue19 && !data.nc_continue_backup201) throw Error('읽을 수 있는 데이터 없음');
+  if (!Object.keys(data).length) throw Error('읽을 수 있는 데이터 없음');
   if (broken.length && !(data[saveKey19] || data.nc_continue_backup201 || data.nc_continue19)) throw Error('전투 데이터 손상 · ' + broken[0]);
   if (!data[saveKey19] && (data.nc_continue_backup201 || data.nc_continue19)) data[saveKey19] = data.nc_continue_backup201 || data.nc_continue19;
   const before = Object.keys(data).map(k => [k, localStorage.getItem(k)]);
@@ -10324,7 +10458,7 @@ function restoreData203(raw) {
 }
 function data20(from = 'menu') {
   mode = 'data20';
-  show(header20('데이터 관리') + `<div class="resultPanel192"><h3>전투 및 설정 저장</h3><p>게임 버전 2.1.1 · 데이터 스키마 ${SCHEMA20}</p><p class="small">${storageOK20 ? '현재 저장 공간 사용 가능' : '저장 실패 또는 접근 제한'} · HTML 파일을 교체할 때 JSON을 내보내고 새 파일에서 가져오세요.</p><div class="chips"><button id="export20" class="primary">JSON 내보내기</button><button id="import20" class="secondary">JSON 가져오기</button><button id="backup20" class="secondary">전투 백업 복원</button><button id="importBackup20" class="secondary">가져오기 전 백업 복원</button></div><input type="file" id="file20" accept=".json,application/json" hidden><div id="msg20" class="small"></div></div>`);
+  show(header20('데이터 관리') + `<div class="resultPanel192"><h3>전투 및 설정 저장</h3><p>게임 버전 2.1.3 · 데이터 스키마 ${SCHEMA20}</p><p class="small">${storageOK20 ? '현재 저장 공간 사용 가능' : '저장 실패 또는 접근 제한'} · HTML 파일을 교체할 때 JSON을 내보내고 새 파일에서 가져오세요.</p><div class="chips"><button id="export20" class="primary">JSON 내보내기</button><button id="import20" class="secondary">JSON 가져오기</button><button id="backup20" class="secondary">전투 백업 복원</button><button id="importBackup20" class="secondary">가져오기 전 백업 복원</button></div><input type="file" id="file20" accept=".json,application/json" hidden><div id="msg20" class="small"></div></div>`);
   $('back20').onclick = () => {
     if (from === 'settings') {
       mode = game ? 'pause' : 'menu';
@@ -10339,14 +10473,18 @@ function data20(from = 'menu') {
     export20();
   };
   $('import20').onclick = () => $('file20').click();
-  $('file20').onchange = async () => {
+  $('file20').onchange = async event => {
+    const input=event.currentTarget;
     try {
-      const f = $('file20').files[0];
-      if (!f || f.size > 10000000) throw Error('파일 크기 오류');
+      const f=input.files[0];
+      input.value='';
+      if(!f)return;
+      if (f.size > 10000000) throw Error('파일 크기 오류');
       const raw = JSON.parse(await f.text());
+      if(!input.isConnected)return;
       if (confirm('현재 데이터를 백업한 뒤 가져올까요?')) import20(raw);
     } catch (e) {
-      $('msg20').textContent = '가져오기 실패: ' + e.message;
+      if(input.isConnected)$('msg20').textContent = '가져오기 실패 · ' + e.message;
     }
   };
   $('importBackup20').onclick = () => {
@@ -10635,10 +10773,36 @@ function background203() {
   }
   if (mode === 'play') pause();else if (!['pause', 'settings', 'data20', 'countdown19'].includes(mode)) save19(game);
 }
-document.addEventListener('visibilitychange', () => {
-  if (document.hidden) background203();
+let sleeping213=false;
+function sleep213(){
+  if(sleeping213)return;
+  sleeping213=true;
+  if(frame213!==null)cancelAnimationFrame(frame213);
+  frame213=null;
+  suspendCount213();
+  // Disconnect existing voices so suspended notes never play on return.
+  if(busNode203){busNode203.disconnect();busNode203=null}
+  if(ac?.state==='running')ac.suspend().catch(()=>{});
+  background203();
+}
+function wake213(){
+  if(document.hidden)return;
+  if(sleeping213){
+    sleeping213=false;
+    last=performance.now();accumulator=0;
+    resize();
+    if(ac && mode!=='pause' && mode!=='labPause')unlock18();
+  }
+  resumeCount213();
+  schedule213();
+}
+document.addEventListener('visibilitychange', () => document.hidden?sleep213():wake213());
+addEventListener('pagehide',sleep213);
+addEventListener('pageshow',wake213);
+addEventListener('focus',wake213);
+cv.addEventListener('contextrestored',()=>{
+  ctx.setTransform(D,0,0,D,0,0);bgKey='';schedule213();
 });
-addEventListener('pagehide', background203);
 
 // 2.1: a fixed-step simulation clock and permanent-in-run randomized growth.
 const growthDefs204 = [
@@ -10706,8 +10870,25 @@ function grantGrowth204(g){
  g.growthCount204=(g.growthCount204||0)+1;
  if(id==='hull'){g.maxHp+=amount;g.hp+=amount;}
  rebuild(g);
- (g.growthQueue204||(g.growthQueue204=[])).push({id,amount,grade,index:g.growthCount204});
+ const queue=g.growthQueue204||(g.growthQueue204=[]);
+ queue.push({id,amount,grade,index:g.growthCount204});
+ if(queue.length>64)groupNotices213(queue);
  growthNotice204(g);
+}
+// Stats have already been applied. Merge only a backlog of display notices.
+function groupNotices213(queue){
+ const groups=new Map();
+ for(const notice of queue){
+   const key=notice.id+'|'+notice.grade, prev=groups.get(key);
+   if(!prev)groups.set(key,notice);
+   else{
+     prev.amount+=notice.amount;
+     prev.times213=(prev.times213||1)+(notice.times213||1);
+     prev.index=notice.index;
+   }
+ }
+ queue.length=0;
+ for(const item of groups.values())queue.push(item);
 }
 function growthNotice204(g){
  const el=$('growthNotice204'); if(!el)return;
@@ -10717,7 +10898,7 @@ function growthNotice204(g){
  if(!g.growthQueue204?.length)return;
  const v=g.growthQueue204.shift(),d=growthDefs204.find(x=>x[0]===v.id);if(!d)return;
  const grade=growthGrades204[v.grade];
- el.style.color=grade[1];el.classList.toggle('max204',v.grade===3);el.innerHTML=`<small>${grade[0]} · 랜덤 성장 ${v.index||g.growthCount204}</small>${d[1]} ${growthFormat204(d,v.amount)}`;
+ el.style.color=grade[1];el.classList.toggle('max204',v.grade===3);el.innerHTML=`<small>${grade[0]} · 랜덤 성장 ${v.times213>1?v.times213+'회 합계':v.index||g.growthCount204}</small>${d[1]} ${growthFormat204(d,v.amount)}`;
  el.style.top=(g.bannerT>0||g.eventBannerUntil>g.total)?'max(142px,29%)':g.enemies.some(e=>e.type==='boss'&&!e.dead)?'max(142px,17%)':'max(100px,13%)';el.style.display='block';
  g.growthNoticeUntil204=g.total+1.75; sound(grade[2],v.grade===3?.38:.14,'triangle',.035);
  if(v.grade===3){ring(g.p.x,g.p.y,85,'#ffda72');}
@@ -10747,7 +10928,7 @@ function prepare21(c,saved){
  const modes=Object.keys(modes19);
  const buttons=(key,list)=>list.map((v,i)=>'<button data-'+key+'="'+i+'">'+v+'</button>').join('');
  const icons=['M12 2A10 10 0 1 0 12.01 2 M12 6V12L9 15','M12 12C-2 -7 -2 31 12 12C26 -7 26 31 12 12','M5 15C-5 -2 29 -2 19 15L17 16V21H7V16Z M8 10V13 M16 10V13','M14 2L3 14H10L9 22L21 10H13Z'];
- show('<section id="prep21"><header><div><small>NULL CIRCUIT / 2.1.1</small><h2>전투 준비</h2></div><button id="home21">로비</button></header><div class="columns21"><div><h3>1. 전장 선택</h3><div id="arena21"></div><nav><button id="prev21" aria-label="이전 전장">‹</button>'+buttons('map',[1,2,3,4,5])+'<button id="next21" aria-label="다음 전장">›</button></nav></div><div><h3>2. 게임 모드</h3><div class="grid21">'+buttons('rule',modes.map((id,i)=>'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="'+icons[i]+'"/></svg>'+modes19[id].n.split(' ·')[0]+'<p>'+['10분 · 보스 4종','무제한 · 사이클 변이','강화 보스 4종','5분 · 빠른 성장'][i]+'</p>'))+'</div><h3>3. 난이도</h3><div>'+buttons('hard',difficulties.map(d=>d.name))+'</div><footer id="summary21"></footer><button id="go21">전투 시작　▶</button></div></div></section>');
+ show('<section id="prep21"><header><div><small>NULL CIRCUIT / 2.1.3</small><h2>전투 준비</h2></div><button id="home21">로비</button></header><div class="columns21"><div><h3>1. 전장 선택</h3><div id="arena21"></div><nav><button id="prev21" aria-label="이전 전장">‹</button>'+buttons('map',[1,2,3,4,5])+'<button id="next21" aria-label="다음 전장">›</button></nav></div><div><h3>2. 게임 모드</h3><div class="grid21">'+buttons('rule',modes.map((id,i)=>'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="'+icons[i]+'"/></svg>'+modes19[id].n.split(' ·')[0]+'<p>'+['10분 · 보스 4종','무제한 · 사이클 변이','강화 보스 4종','5분 · 빠른 성장'][i]+'</p>'))+'</div><h3>3. 난이도</h3><div>'+buttons('hard',difficulties.map(d=>d.name))+'</div><footer id="summary21"></footer><button id="go21">전투 시작　▶</button></div></div></section>');
  function sync(){
    const i=selectedMap19,m=maps19[i],k=modes.indexOf(selectedMode19);
    $('arena21').innerHTML=preview21(i)+'<p style="float:right">'+(i+1)+' / 5</p><p><strong style="color:'+m.c+';font-size:15px">'+m.n+'</strong></p><p>'+mapsInfo21[i]+'</p>';
@@ -10842,7 +11023,7 @@ function env21(g,dt){
  const m=g.map19,t=g.total;
  if(m===3&&(!g.ports21||!g.ports21.length)){g.ports21=g.pads.slice(0,2).map(a=>({x:a.x,y:a.y}))}
  if(m===3)for(const z of g.rocks)if(z.phase21){
-   const off=t%8<4||distSq(g.p,z)<(z.r+17)**2||g.enemies.some(e=>e.type==='boss'&&distSq(e,z)<(z.r+e.r)**2);
+   const off=t%8<4||(z.off21&&g.dangers.some(v=>v.kind==='shelter'&&pending213(v)))||distSq(g.p,z)<(z.r+17)**2||g.enemies.some(e=>e.type==='boss'&&distSq(e,z)<(z.r+e.r)**2);
    if(z.off21!==off){z.off21=off;if(!off)ensureTerrain20(g)}
  }
  if((m===4||hasMut21(g,9))&&t>=(g.hazard21||9)&&g.nextBoss===g.bossKills){
@@ -11430,7 +11611,7 @@ const recommendation211 = (() => {
 })();
 
 menu();
-requestAnimationFrame(loop);
+schedule213();
 
 </script>
 </body>

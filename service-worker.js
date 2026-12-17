@@ -50,6 +50,7 @@ function validate(m){
     f.path===path&&Number.isSafeInteger(f.bytes)&&f.bytes>0&&f.bytes<=33554432&&/^[0-9a-f]{64}$/.test(f.sha256))))fail('배포 목록이 올바르지 않아요.');
  if(m.saveSchema!==1||m.runSchema!==21)fail('저장 형식이 호환되지 않아요. 데이터 관리에서 먼저 내보내세요.');
 }
+const mimeFor=path=>({'html':'text/html; charset=utf-8','js':'text/javascript; charset=utf-8','css':'text/css; charset=utf-8','png':'image/png','json':'application/json','webmanifest':'application/manifest+json'})[path.split('.').pop()];
 async function checked(cache,version){
  const manifest=await cache.match(url('version.json'));
  if(!manifest)fail('설치 파일 목록을 찾지 못했어요.');
@@ -101,7 +102,7 @@ async function stage(m,from,port){
      if(offset!==f.bytes||await hex(data)!==f.sha256)fail(f.path+' 무결성 검증 실패');
      if(f.path==='index.html'&&!new TextDecoder().decode(data).includes('data-release="'+m.version+'"'))fail('배포 화면 버전 불일치');
      if(f.path==='changelog.json'&&JSON.parse(new TextDecoder().decode(data))[0].version!==m.version)fail('업데이트 내역 불일치');
-     const mime={'html':'text/html; charset=utf-8','js':'text/javascript; charset=utf-8','css':'text/css; charset=utf-8','png':'image/png','json':'application/json','webmanifest':'application/manifest+json'}[f.path.split('.').pop()];
+     const mime=mimeFor(f.path);
      const headers=new Headers(res.headers);
      for(const k of ['content-encoding','content-length','vary','transfer-encoding','etag','content-range','expires'])headers.delete(k);
      headers.set('content-type',mime);headers.set('cache-control','no-store');
@@ -129,13 +130,24 @@ async function prune(s){
 }
 async function operation(d,client,port){
  const s=await state();
- if(d.type==='STATUS')return s;
+ if(d.type==='STATUS')return {...s,audit213:true};
+ if(d.type==='AUDIT'){
+   if(!s.current || d.from!==s.current.version || busy)return false;
+   const cache=await caches.open(s.current.key);
+   const stored=new Set((await cache.keys()).map(request=>request.url));
+   for(const path of ['version.json',...paths]){
+     if(stored.has(url(path)))continue;
+     if(!await repair(cache,s,path))return false;
+   }
+   return true;
+ }
  if(d.type==='BACKUP')return await read(d.emergency?'emergency':'backup');
  if(busy)fail('다른 설치 작업이 진행 중이에요.');
  busy=true;
  try{
    if(s.current&&s.current.version!==d.from)fail('다른 창에서 앱 버전이 바뀌었어요. 다시 열어 주세요.');
    if(d.type==='STAGE'){
+     if(!staging)await prune(s).catch(()=>{});
      if(s.current)await alone(client);
      return await stage(d.release,d.from,port);
    }
@@ -169,6 +181,7 @@ async function operation(d,client,port){
      const change={route:next};
      if(d.snapshot)change.emergency=d.snapshot;
      await write(change);
+     if(!d.restore)await prune(next).catch(()=>{});
      return next;
    }
    fail('알 수 없는 작업');
@@ -179,7 +192,42 @@ self.addEventListener('message',event=>{
  if(!port||!client?.url?.startsWith(base))return;
  event.waitUntil(operation(event.data,client,port).then(value=>port.postMessage({ok:true,value}),e=>port.postMessage({ok:false,error:e.message||'설치 실패'})));
 });
-self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));
+self.addEventListener('activate',e=>e.waitUntil((async()=>{
+ await self.clients.claim();
+ try{const s=await state();if(!busy&&!staging)await prune(s)}catch{}
+})()));
+// Fill holes only from bytes pinned to the installed descriptor. No latest-file fallback.
+async function repair(cache,s,path){
+ const ctrl=new AbortController();
+ const timeout=setTimeout(()=>ctrl.abort(),7000);
+ try{
+   const req=p=>fetch(url(p)+'?repair='+s.current.version,{signal:ctrl.signal,cache:'no-store',redirect:'error'});
+   const local=await cache.match(url('version.json'));
+   const meta=await (local||await req('version.json')).json();
+   validate(meta);
+   if(meta.version!==s.current.version)return;
+   if(!local && path!=='version.json')return;
+   if(!local){
+     // Loss of the descriptor requires a complete, consistent installed release.
+     for(const f of meta.files){
+       const body=await cache.match(url(f.path));
+       if(!body||await hex(await body.arrayBuffer())!==f.sha256)return;
+     }
+     const restored=new Response(JSON.stringify(meta),{headers:{'content-type':'application/json','cache-control':'no-store'}});
+     await cache.put(url('version.json'),restored.clone());
+     return restored;
+   }
+   const f=meta.files.find(item=>item.path===path);
+   if(!f)return;
+   const source=await req(path);
+   if(source.status!==200)return;
+   const data=await source.arrayBuffer();
+   if(data.byteLength!==f.bytes||await hex(data)!==f.sha256)return;
+   const output=new Response(data,{headers:{'content-type':mimeFor(path),'cache-control':'no-store'}});
+   await cache.put(url(path),output.clone());
+   return output;
+ }finally{clearTimeout(timeout)}
+}
 self.addEventListener('fetch',event=>{
  if(event.request.method!=='GET')return;
  const target=new URL(event.request.url);
@@ -190,11 +238,16 @@ self.addEventListener('fetch',event=>{
  event.respondWith((async()=>{
    const s=await state();
    if(!s.current)return fetch(event.request,{cache:'no-cache'});
-   const cached=await (await caches.open(s.current.key)).match(url(path));
+   const cache=await caches.open(s.current.key);
+   const cached=await cache.match(url(path));
    if(cached)return cached;
+   try{
+     const restored=await repair(cache,s,path);
+     if(restored)return restored;
+   }catch{/* Follow the normal recovery path if offline or the host has changed. */}
    // Never mix a newer server file into an installed release.
    if(path==='index.html'){
-     const rescue='<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><body style="background:#060b14;color:#80f5da;font:16px system-ui;padding:30px"><h2>NULL CIRCUIT</h2><p>시작 파일이 손상됐어요.</p><button>직전 버전 복구</button><script>document.querySelector("button").onclick=()=>{const c=new MessageChannel();c.port1.onmessage=e=>e.data.ok?location.reload():alert(e.data.error);navigator.serviceWorker.controller.postMessage({type:"REVERT",from:"'+s.current.version+'",restore:true},[c.port2])}</script></body></html>';
+     const rescue='<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><body style="background:#060b14;color:#80f5da;font:16px system-ui;padding:30px"><h2>NULL CIRCUIT</h2><p>시작 파일이 손상됐어요.</p><button>직전 버전 복구</button> <button onclick="location.reload()">다시 열기</button><script>document.querySelector("button").onclick=()=>{const c=new MessageChannel();c.port1.onmessage=e=>e.data.ok?location.reload():alert(e.data.error);navigator.serviceWorker.controller.postMessage({type:"REVERT",from:"'+s.current.version+'",restore:true},[c.port2])}</script></body></html>';
      return new Response(rescue,{headers:{'Content-Type':'text/html;charset=utf-8'}});
    }
    return new Response('Incomplete local release',{status:503});

@@ -11,13 +11,23 @@ def digest(content):
 def build():
     log = json.loads((root/'changelog.json').read_text(encoding='utf8'))
     last = None
-    for entry in log:
+    for i,entry in enumerate(log):
         version = entry['version']
-        check(re.fullmatch(r'(?:0|[1-9]\d{0,5})(?:\.(?:0|[1-9]\d{0,5})){2}', version),'버전은 x.y.z 형식입니다.')
-        val = tuple(map(int,version.split('.')))
-        check(last is None or val<last,'내역은 최신 버전부터 순서대로 정렬하세요.')
-        last = val
-        datetime.date.fromisoformat(entry['date'])
+        if entry.get('initial'):
+            check(i>0 and i==len(log)-1 and version is None and entry['date'] is None,'번호 없는 초기판은 마지막에만 표시하세요.')
+        else:
+            check(isinstance(version,str) and re.fullmatch(r'(?:0|[1-9]\d{0,5})(?:\.(?:0|[1-9]\d{0,5})){1,2}', version),'버전 형식 오류')
+            val=tuple(map(int,version.split('.')))
+            if len(val)==2:
+                check(i>0 and val<(2,1),'배포 버전은 x.y.z 형식입니다.')
+                val+= (0,)
+            check(last is None or val<last,'내역은 최신 버전부터 순서대로 정렬하세요.')
+            last=val
+            if entry['date'] is None:
+                check(i>0 and val<(2,1,0),'새 배포 날짜가 필요합니다.')
+            else:
+                datetime.date.fromisoformat(entry['date'])
+        check(isinstance(entry.get('changes',[]),list) and all(isinstance(v,str) for v in entry.get('changes',[])),'변경 사항 형식 오류')
         check(entry['name'] and all(isinstance(entry[k],list) and all(isinstance(v,str) for v in entry[k]) for k in
               ['content','balance','visual','fixes','performance']), '업데이트 내역 형식 오류')
     v=log[0]['version']
@@ -26,7 +36,7 @@ def build():
     check(all(s in game for s in ['<title>NULL CIRCUIT ', 'id="game"', 'function menu(', 'launch181','function restoreData203(', 'function settings18(', 'function collectData20(']),'게임 파일이나 연결 지점을 확인하세요.')
     check(game.count('<script>')==1 and not re.search(r'<script\s+src=',game),'독립형 게임 HTML을 사용하세요.')
     title=re.search(r'<title>NULL CIRCUIT\s+(\d+\.\d+(?:\.\d+)?)</title>',game)
-    check(title and "gameVersion: '"+title.group(1)+"'" in game,'게임의 제목과 JSON 버전을 일치시키세요.')
+    check(title and title.group(1)==v and "gameVersion: '"+title.group(1)+"'" in game,'게임 제목, 내보내기 버전, 첫 업데이트 버전을 일치시키세요.')
     for path,size in zip(paths[-3:],[192,512,512]):
         img=source[path]
         check(img.startswith(b'\x89PNG\r\n\x1a\n') and struct.unpack('>II',img[16:24])==(size,size),path+' PNG 크기 확인')
