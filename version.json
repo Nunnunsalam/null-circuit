@@ -1,0 +1,72 @@
+{
+  "format": 1,
+  "version": "2.1.2",
+  "saveSchema": 1,
+  "runSchema": 21,
+  "notes": {
+    "version": "2.1.2",
+    "name": "회로 연결",
+    "date": "2026-12-17",
+    "content": [
+      "홈 화면에 앱을 설치하고 오프라인에서도 전투를 이어갈 수 있어요.",
+      "로비에서 새 버전을 확인하고 원하는 때에 적용하세요."
+    ],
+    "balance": [],
+    "visual": [
+      "민트색 N 아이콘과 실행 화면, 버전별 업데이트 내역을 추가했어요."
+    ],
+    "fixes": [
+      "필수 파일 검증과 자동 백업을 거쳐 설치하고 직전 버전으로 복구할 수 있어요."
+    ],
+    "performance": [
+      "오프라인 준비 후에는 저장된 게임을 먼저 열고 최신 버전을 따로 확인해요."
+    ]
+  },
+  "files": [
+    {
+      "path": "index.html",
+      "bytes": 4302,
+      "sha256": "c2d84db238fa32b1e6ec3e14778fde4b92b17b9deeb97688ea246a34e716855d"
+    },
+    {
+      "path": "game.html",
+      "bytes": 469402,
+      "sha256": "90b742c8a48554104dbd8d2f7d80e099959878a11a1bea6704560cd3f5752259"
+    },
+    {
+      "path": "app.js",
+      "bytes": 20876,
+      "sha256": "f35f18eb055e758917bc12bcbc54353aad6c32eb7b8b6c12e29437f0aecd8d85"
+    },
+    {
+      "path": "app.css",
+      "bytes": 7886,
+      "sha256": "84e506d91cfee8548862f7c4d47babd9db307216b369765f481f9411658585bf"
+    },
+    {
+      "path": "changelog.json",
+      "bytes": 1407,
+      "sha256": "5100266d0653ce473405fea590ff775853c928efa6ecebb6f9120fa6559f816f"
+    },
+    {
+      "path": "manifest.webmanifest",
+      "bytes": 642,
+      "sha256": "e865f5db09ba463332b53e1a263903e725cd7d4fbc709ed38f73deac93170325"
+    },
+    {
+      "path": "icons/icon-192.png",
+      "bytes": 10019,
+      "sha256": "6558c69ed77fc90654657bcb322fceeddc5a7de8c845a6b88097645a3ef88ab2"
+    },
+    {
+      "path": "icons/icon-512.png",
+      "bytes": 37195,
+      "sha256": "f1fa77c6c5ed6676336482284ebf9ebae54dc1ca1715ef29755284eaa7d867df"
+    },
+    {
+      "path": "icons/icon-maskable.png",
+      "bytes": 37195,
+      "sha256": "f1fa77c6c5ed6676336482284ebf9ebae54dc1ca1715ef29755284eaa7d867df"
+    }
+  ]
+}

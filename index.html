@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="ko" data-release="2.1.2" data-game="90b742c8a48554104dbd8d2f7d80e099959878a11a1bea6704560cd3f5752259">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#080e18">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
+<link rel="apple-touch-icon" href="./icons/icon-192.png">
+<title>NULL CIRCUIT</title>
+<style>
+html,body{margin:0;background:#05060b;color:#efffff;font-family:system-ui,sans-serif}
+#ncSplash{position:fixed;inset:0;z-index:30000;display:grid;place-items:center;text-align:center;background:radial-gradient(ellipse at 50% 44%,#0b252e,#050913 52%,#04050a);overflow:auto}
+#ncSplash main{padding:18px;width:min(85vw,410px);box-sizing:border-box}
+#ncSplash img{border-radius:26%;width:clamp(54px,15vh,108px);box-shadow:0 0 48px #3afada22}
+#ncSplash h1{font-size:clamp(21px,6vw,32px);letter-spacing:.06em;margin:12px 0 2px;font-weight:950}
+#ncSplash small{color:#68f1d0;font:600 12px monospace}
+#ncSplash p{font-size:13px;color:#b6ccde;line-height:1.6}
+#ncSplash button{color:#0b1a23;background:#71f9df;border:0;border-radius:12px;padding:12px;font-weight:700;margin:4px}
+#ncSplash [hidden],#ncSplash[hidden]{display:none}
+#ncSplash svg{display:block;width:100%;margin:16px auto}
+#ncSplash use:last-child{stroke:#68ffde;stroke-dasharray:18 206;animation:ncFlow 1.6s linear infinite}
+@keyframes ncFlow{to{stroke-dashoffset:-224}}
+</style>
+<link id="ncStyle" rel="stylesheet" href="./app.css" integrity="sha256-hOUG2Rz+6FSIYvfE1Hur2dswchazaXZfSB+UEWWFhb8=">
+</head>
+<body>
+<div id="ncSplash" role="status">
+<main><img src="./icons/icon-192.png" alt=""><h1>NULL CIRCUIT</h1>
+<small>v<span id="ncVersion">2.1.2</span></small>
+<svg viewBox="0 0 360 28" fill="none" stroke="#22434c" stroke-width="2" aria-hidden="true">
+<defs><path id="ncTrace" d="M0 14H63L76 1H134L147 14H213L226 27H284L297 14H360 M24 26H76L87 15H125L136 26H208 M152 2H224L235 13H273L284 2H336"/></defs>
+<use href="#ncTrace"/><use href="#ncTrace"/></svg>
+<p id="ncLoad">게임 파일을 여는 중</p><p id="ncNet">업데이트 확인 준비 중</p>
+<div hidden id="ncSOS"><button id="ncRetry">다시 열기</button><button id="ncRollback">직전 버전 복구</button></div>
+<noscript>실행하려면 JavaScript를 켜세요.</noscript>
+</main></div>
+<div id="ncGame"></div>
+<dialog id="ncDialog" aria-labelledby="ncHeading"></dialog>
+<script>
+/* The recovery path remains usable even if an updated game or app.js fails to parse. */
+(()=>{
+const el=id=>document.getElementById(id);
+window.ncError=message=>{
+ if(el('ncSplash').hidden)return;
+ el('ncLoad').textContent='게임 시작을 완료하지 못했어요.';
+ el('ncNet').textContent=message;
+ el('ncSOS').hidden=false;
+};
+el('ncRetry').onclick=()=>location.reload();
+el('ncRollback').onclick=async()=>{
+ if(!confirm('직전 정상 버전과 업데이트 직전 저장 데이터로 돌아갈까요?'))return;
+ try{
+   const sw=navigator.serviceWorker?.controller;
+   if(!sw)throw Error('이 주소에 설치된 캐시가 없어요.');
+   const ch=new MessageChannel();
+   ch.port1.onmessage=e=>{if(e.data.ok)location.reload();else ncError(e.data.error)};
+   sw.postMessage({type:'REVERT',from:document.documentElement.dataset.release,restore:true},[ch.port2]);
+ }catch(e){ncError(e.message)}
+};
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();window.ncPrompt=e;window.dispatchEvent(new Event('ncinstall'))});
+window.addEventListener('appinstalled',()=>{window.ncPrompt=null;window.ncInstalled=true;window.dispatchEvent(new Event('ncinstall'))});
+if(location.protocol==='file:')ncError('압축을 푼 뒤 HTTPS 사이트 또는 localhost로 열어 주세요. README에 배포 방법이 있어요.');
+else setTimeout(()=>{if(!el('ncSplash').hidden)el('ncSOS').hidden=false},10000);
+})();
+</script>
+<script defer src="./app.js" integrity="sha256-818Y6wVedYkXvBK8vFQ1Oq1sMut7i2wS4pQ38K7NjYU=" onerror="if(location.protocol!=='file:')ncError('앱 파일을 확인할 수 없어요. 네트워크 또는 이전 버전을 확인하세요.')"></script>
+</body></html>

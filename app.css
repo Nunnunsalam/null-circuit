@@ -1,0 +1,102 @@
+#ncGame{display:contents}
+.ncTools,#ncDialog{--ncMint:#65f8d9;--ncIce:#a6cce8;--ncEdge:#30495e;--ncText:#ecf6ff;font-family:system-ui,"Noto Sans KR",sans-serif;letter-spacing:0;word-break:keep-all;overflow-wrap:anywhere}
+.ncTools{display:flex;align-items:center;gap:8px;color:#dceaf4;flex-wrap:wrap;padding:0 0 12px;margin:0 0 12px;border-bottom:1px solid #ffffff1a}
+.ncIdentity{display:flex;align-items:center;gap:10px;margin-right:auto;min-width:0}
+.ncIdentity img{width:38px;height:38px;border-radius:11px;border:1px solid #344451}
+.ncIdentity b{display:block;color:var(--ncMint);font:700 12px ui-monospace,monospace;letter-spacing:.055em}
+#ncStatus{display:flex;align-items:center;gap:6px;margin-top:4px;font-size:11px;color:#adbed2}
+#ncStatus:before{content:"";width:6px;height:6px;border-radius:100%;background:#9db6d5;flex:none}
+#ncStatus[data-tone=ok]:before{background:var(--ncMint);box-shadow:0 0 8px #64f9cf80}
+#ncStatus[data-tone=note]:before{background:#ffcb8b}
+.ncTools button,#ncDialog button{font:700 13px system-ui,sans-serif;cursor:pointer;background:#142536;color:#d6e7f9;border:1px solid var(--ncEdge);border-radius:11px;display:inline-flex;align-items:center;gap:7px;justify-content:center;min-height:42px;padding:8px 13px;touch-action:manipulation}
+.ncTools button:focus-visible,#ncDialog button:focus-visible,#ncDialog summary:focus-visible{outline:2px solid #78efff;outline-offset:2px}
+.ncTools button[hidden],#ncDialog [hidden]{display:none}
+.ncTools svg,#ncDialog button svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
+#ncCheck{background:#123231;color:var(--ncMint);border-color:#34635e}
+#ncDialog{width:min(480px,calc(100% - 26px));max-height:calc(100% - 32px);max-height:calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 30px);padding:0;overflow:auto;overscroll-behavior:contain;touch-action:pan-y;color:var(--ncText);background:linear-gradient(145deg,#101f2f 0%,#0a131f 60%);border:1px solid #355065;box-shadow:0 20px 80px #0009;border-radius:22px;scrollbar-width:thin;scrollbar-color:#3b6278 #0b1724}
+#ncDialog::backdrop{background:#020812cc;backdrop-filter:blur(5px)}
+#ncDialog[open]{animation:ncReveal .2s ease-out}
+@keyframes ncReveal{from{opacity:0;transform:translateY(6px)}}
+#ncDialog *{box-sizing:border-box}
+#ncDialog header{position:relative;overflow:hidden;display:flex;gap:13px;align-items:center;padding:23px 23px 19px;background:radial-gradient(ellipse at 80% 115%,#24609555,transparent 70%),linear-gradient(100deg,#16353c77,transparent 90%);border-bottom:1px solid #35506488}
+#ncDialog header img{border:1px solid #51828966;width:54px;height:54px;border-radius:15px;z-index:1}
+#ncDialog header div{z-index:1}
+#ncDialog header svg{position:absolute;right:-8px;top:0;height:100%;width:48%;opacity:.42}
+#ncDialog h2{font-size:23px;letter-spacing:-.04em;line-height:1.2;color:#f3fcff;margin:4px 0 0}
+#ncDialog h3{font-size:18px;line-height:1.4;margin:0 0 8px;letter-spacing:-.03em}
+#ncDialog small,#ncDialog time{color:#92adc6;font-size:12px}
+#ncDialog header small{color:var(--ncMint);font:800 11px ui-monospace,monospace;letter-spacing:.14em}
+#ncDialog .ncBody{padding:19px 23px 2px;font-size:14px;line-height:1.65;color:#d2e3f2}
+#ncDialog p{margin:0 0 12px}
+.ncVersions{display:flex;justify-content:space-between;align-items:center;background:#08131fb3;border:1px solid #23394b;padding:12px 16px;border-radius:13px;margin:0 0 16px}
+.ncVersions b{display:block;font:700 21px ui-monospace,monospace;color:#c8dbec}
+.ncVersions span:last-child{text-align:right}
+.ncVersions span:last-child b,.ncVersions i,#ncDialog summary b{color:var(--ncMint)}
+.ncVersions i{font:400 22px system-ui}
+#ncDialog h4{font-size:12px;letter-spacing:0;margin:13px 0 3px;color:#80eadb}
+#ncDialog ul{margin:4px 0 12px;padding-left:18px;line-height:1.6;font-size:13px}
+#ncDialog li+li{margin-top:5px}
+#ncDialog li::marker{color:#6db6cc}
+#ncDialog .ncNote{border-left:2px solid #79bae3;background:#478ac716;border-radius:0 9px 9px 0;padding:10px 13px;color:#b9daf4;font-size:12px}
+#ncDialog .ncWarn{color:#ffd09c;border-color:#fdbe7e;background:#ec9c2812}
+#ncDialog .ncActs{display:flex;position:sticky;bottom:0;background:linear-gradient(0deg,#0b1521 80%,transparent);padding:18px 23px 21px;gap:9px;flex-wrap:wrap}
+#ncDialog .ncActs button{flex:1;min-height:45px}
+#ncDialog button.ncPrimary{background:linear-gradient(108deg,#6af2d6,#94e6ff);border:0;color:#071c29;font-weight:850;flex-grow:1.45}
+#ncDialog details{border-bottom:1px solid #22384e;padding:6px 0}
+#ncDialog details:last-of-type{border:none}
+#ncDialog summary{padding:10px 0;cursor:pointer;line-height:1.5;font-weight:750;color:#edf9ff}
+#ncDialog summary b{font:700 14px ui-monospace,monospace;margin-right:7px}
+#ncDialog time{display:block;margin-top:2px;font-weight:500}
+#ncDialog .ncRead{display:flex;justify-content:space-between;font-size:13px;color:#c9d9ef;align-items:center;gap:8px}
+#ncDialog .ncRead b{font:700 15px monospace;color:var(--ncMint)}
+#ncMeter{height:9px;border-radius:10px;background:#192f42;overflow:hidden;margin:13px 0 23px}
+#ncFill{height:100%;background:linear-gradient(90deg,#57aef5,#5df4cc 86%,#d9fff6);border-radius:inherit;box-shadow:0 0 10px #5df6dc50}
+#ncFill.indeterminate{width:35%!important;animation:ncLoad 1.3s ease-in-out infinite}
+@keyframes ncLoad{from{transform:translateX(-101%)}to{transform:translateX(300%)}}
+#ncDialog button:disabled,.ncTools button:disabled{opacity:.65;cursor:wait}
+#ncDialog button:active,.ncTools button:active{filter:brightness(1.17)}
+#ncRecovery{margin:8px 0}
+#ncDialog label{font-size:13px;display:flex;align-items:flex-start;gap:6px}
+#ncDialog input{accent-color:#6bf5d5;flex:none;width:17px;height:17px}
+@media(max-width:540px){
+ .ncTools{gap:6px;margin-bottom:5px;padding-bottom:9px}
+ .ncTools button{min-height:39px;font-size:12px;padding:6px 9px;gap:4px}
+ .ncIdentity{gap:7px}
+ .ncIdentity img{width:33px;height:33px}
+ #ncStatus{font-size:10px;max-width:126px}
+ #ncDialog header{padding:18px}
+ #ncDialog h2{font-size:21px}
+ #ncDialog .ncBody{padding:16px 17px 1px}
+ #ncDialog .ncActs{padding:14px 17px 17px}
+}
+@media(max-height:510px){
+ .ncTools{margin:0 0 5px;padding:0 0 5px}
+ .ncTools button{min-height:34px;font-size:12px}
+ #ncDialog header{padding:12px 18px}
+ #ncDialog .ncActs{padding:11px 18px}
+ #ncDialog header img{width:40px;height:40px;border-radius:10px}
+ #ncDialog .ncBody{padding-top:10px}
+}
+@media(prefers-reduced-motion:reduce){#ncSplash use,#ncDialog,#ncFill{animation:none!important}}
+/* Keep the six menu actions balanced in both the two and three column layouts. */
+#shell[data-view=menu] .links181 #data20{grid-column:auto;text-align:left}
+#shell[data-view=menu] .links181 button{font-size:clamp(12px,1.35vw,15px);min-width:0;word-break:keep-all}
+@media(max-width:540px){
+ #ncTools{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:5px}
+ #ncStatus{line-height:1.45;word-break:keep-all;max-width:none}
+ #ncTools button{font-size:11px;padding:6px 8px}
+ #ncTools button svg{width:14px}
+}
+@media(max-width:410px){#ncInstall svg{display:none}}
+@media(max-width:359px){#ncCheck svg,.ncIdentity img{display:none}}
+@media(max-height:480px){#shell[data-view=menu] .links181 button{font-size:12px}}
+#ncDialog[open]{display:flex;flex-direction:column}
+#ncDialog header,#ncDialog .ncActs{flex:none}
+#ncDialog .ncBody{overflow:auto;touch-action:pan-y;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#38647a transparent}
+#ncDialog .ncActs{position:static;background:#0d1927;border-top:1px solid #30495e77;margin-top:10px;padding-block:13px}
+@media(max-height:420px){
+ #ncDialog .ncActs{margin-top:4px;padding-block:7px}
+ #ncDialog header{padding-block:8px}
+ #ncDialog .ncActs button{min-height:39px}
+}
+@media(max-height:260px){#ncDialog[open]{display:block}#ncDialog .ncBody{overflow:visible}}
