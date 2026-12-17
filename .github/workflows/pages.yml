@@ -1,0 +1,43 @@
+name: NULL CIRCUIT Pages
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: null-circuit-pages
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Validate and assemble game
+        run: |
+          node --check app.js
+          node --check service-worker.js
+          python3 -c 'from pathlib import Path; print(Path("game.html").read_text(encoding="utf8").split("<script>")[1].split("</script>")[0])' | node --check
+          python3 release.py
+          python3 release.py --check
+          mkdir public
+          cp -r index.html game.html app.js app.css manifest.webmanifest icons service-worker.js changelog.json version.json .nojekyll public/
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: public
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
