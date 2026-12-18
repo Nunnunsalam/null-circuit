@@ -28,7 +28,7 @@ function flushCheck(){
 dlg.addEventListener('close',flushCheck);
 let statusText='업데이트 확인 중',tone='',logs;
 // Restrict recovery to game keys, including the original import backup.
-const storageKeys=/^(?:nc_(?:bestCycle21|profile|profile_backup|profile_archive201|graphics201|continue_backup201|continue|continue19|settings18|fx|bgm|core181|history181|live181|map19|mode19|import_backup|record19_(?:normal|rush|fast|endless)_[0-4]_[0-2])|null_(?:best|easy|hard))$/;
+const storageKeys=/^(?:nc_(?:bestCycle21|profile|profile_backup|profile_archive201|graphics201|continue_backup201|continue|continue19|settings18|fx|bgm|core181|history181|live181|map19|mode19|import_backup|record19_(?:normal|rush|fast|endless)_[0-4]_[0-3])|null_(?:best|easy|hard|collapse))$/;
 function snapshot(){
  const data={};
  for(let i=0;i<localStorage.length;i++){
